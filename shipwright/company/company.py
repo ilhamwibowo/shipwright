@@ -792,6 +792,15 @@ class Company:
             parts.append(loop_result)
         return "\n\n".join(filter(None, parts))
 
+    @staticmethod
+    def _check_roadmap_result(result: MemberResult) -> None:
+        """Route SDK errors through the same retries as raised exceptions."""
+        if result.is_error:
+            message, _ = parse_hire_blocks(result.output)
+            message, _ = parse_delegations(message)
+            message, _ = parse_revise_blocks(message)
+            raise RuntimeError(message.strip() or "CTO request failed")
+
     async def execute_roadmap(
         self,
         on_text: Callable[[str], None] | None = None,
@@ -889,6 +898,7 @@ class Company:
                     system_prompt=system_prompt,
                     on_text=on_text,
                 )
+                self._check_roadmap_result(result)
                 response_text = result.output
 
                 cto._conversation.append({"role": "system", "text": task_prompt})
@@ -1113,6 +1123,8 @@ class Company:
             result = await coordinator.run(
                 task=review_prompt, system_prompt=system_prompt, on_text=None,
             )
+            if self.active_roadmap and self.active_roadmap.state == RoadmapState.RUNNING:
+                self._check_roadmap_result(result)
             text = result.output
             coordinator._conversation.append(
                 {"role": "system", "text": "Team results review"}

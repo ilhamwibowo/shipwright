@@ -942,6 +942,39 @@ class TestRouterRoadmap:
         assert response  # some response was given
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("during_review", [False, True])
+    async def test_go_pauses_on_cto_error_result(self, config: Config, during_review: bool):
+        router = self._make_router(config)
+        cto = router.company.ensure_cto()
+        roadmap = Roadmap(tasks=[
+            RoadmapTask(index=1, description="Write greeting"),
+            RoadmapTask(index=2, description="Test greeting"),
+        ])
+        router.company.active_roadmap = roadmap
+        await router.handle_message("pause")
+        responses = []
+        if during_review:
+            await router.handle_message("hire backend-dev as Kai")
+            responses.append(MemberResult(output="[DELEGATE:Kai]\nWrite greeting\n[/DELEGATE]"))
+        responses.append(MemberResult(output="[HIRE:qa-engineer:Bea] Outage", is_error=True))
+        with (
+            patch.object(cto, "run", side_effect=responses * 2),
+            patch.object(router.company, "_execute_delegations", return_value="Ready"),
+            patch.object(cto, "save_handoff_artifact") as handoff,
+        ):
+            report = await router.handle_message("go")
+
+        assert "failed" in report and "Roadmap paused" in report
+        assert "Roadmap complete" not in report and "[HIRE" not in report
+        assert "Bea" not in router.company.employees
+        handoff.assert_not_called()
+        assert router.company.active_roadmap is roadmap and roadmap.paused
+        first, second = roadmap.tasks
+        assert first.status == RoadmapTaskStatus.FAILED
+        assert first.attempts == 2 and first.last_error == "Outage"
+        assert second.status == RoadmapTaskStatus.PENDING and second.attempts == 0
+
+    @pytest.mark.asyncio
     async def test_approve_starts_roadmap(self, config: Config):
         router = self._make_router(config)
         cto = router.company.ensure_cto()
