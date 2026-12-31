@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from shipwright.company.company import Company
+from shipwright.company.company import Company, FailedResponse
 from shipwright.company.employee import EmployeeStatus, RoadmapState
 from shipwright.company.roles import (
     BUILTIN_ROLES,
@@ -334,7 +334,7 @@ class Router:
                 )
                 response = f"Error communicating with {resolved}: {e}"
                 self.session.add_system_message(response)
-                return response
+                return FailedResponse(response)
 
         if intent == Intent.STATUS_QUERY:
             response = self._handle_status_query(text)
@@ -372,12 +372,12 @@ class Router:
             if not task_desc:
                 response = "Task description cannot be empty. Usage: `assign <name> \"<task>\"`"
                 self.session.add_system_message(response)
-                return response
+                return FailedResponse(response)
             resolved = self._resolve_name(target)
             if not resolved:
                 response = f"No employee or team named '{target}'."
                 self.session.add_system_message(response)
-                return response
+                return FailedResponse(response)
             # Check if employee is already working
             if resolved in self.company.employees:
                 emp = self.company.employees[resolved]
@@ -388,7 +388,7 @@ class Router:
                         f"Wait for them to finish or talk to another employee."
                     )
                     self.session.add_system_message(response)
-                    return response
+                    return FailedResponse(response)
             try:
                 response = await self.company.assign_work(
                     resolved,
@@ -404,7 +404,7 @@ class Router:
             except ValueError as e:
                 response = str(e)
                 self.session.add_system_message(response)
-                return response
+                return FailedResponse(response)
             except Exception as e:
                 logger.error(
                     "Unexpected error during work assignment: %s", e,
@@ -417,7 +417,7 @@ class Router:
                     emp.current_task = None
                 response = f"Error assigning work to {resolved}: {e}"
                 self.session.add_system_message(response)
-                return response
+                return FailedResponse(response)
 
         # ---- 2a. Async: roadmap approval ------------------------------------
         if lower in ("go", "approve", "ship it", "lgtm"):
@@ -497,7 +497,7 @@ class Router:
             employee.current_task = None
             response = f"Error communicating with {employee.name}: {e}"
             self.session.add_system_message(response)
-            return response
+            return FailedResponse(response)
 
     # ------------------------------------------------------------------
     # Sync command dispatcher

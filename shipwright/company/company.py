@@ -240,6 +240,17 @@ class Team:
         )
 
 
+class FailedResponse(str):
+    """A displayable failure that preserves the router's string interface."""
+
+    @classmethod
+    def from_agent(cls, text: str) -> FailedResponse:
+        message, _ = parse_hire_blocks(text)
+        message, _ = parse_delegations(message)
+        message, _ = parse_revise_blocks(message)
+        return cls(message.strip())
+
+
 @dataclass
 class Company:
     """Manages employees, teams, and work assignment.
@@ -668,14 +679,14 @@ class Company:
         """
         cto = self.get_cto()
         if not cto:
-            return "No CTO available."
+            return FailedResponse("No CTO available.")
 
         system_prompt = self._build_cto_prompt()
 
         # Budget check
         budget = self.config.budget_limit_usd
         if budget > 0 and self.total_cost >= budget:
-            return (
+            return FailedResponse(
                 f"**Budget exceeded.** Spent ${self.total_cost:.4f} "
                 f"of ${budget:.2f} limit."
             )
@@ -698,17 +709,19 @@ class Company:
                 return _casual_fallback_response(message)
             if _looks_repo_status_message(message):
                 return _repo_snapshot_from_context(self.config.repo_root)
-            return (
+            return FailedResponse(
                 "CTO hit an execution error before delegation. "
                 "Try again, or restate the request as a concrete task."
             )
+        if result.is_error:
+            return FailedResponse.from_agent(result.output or "CTO request failed")
         response_text = result.output
         if not response_text.strip():
             if _looks_casual_message(message):
                 return _casual_fallback_response(message)
             if _looks_repo_status_message(message):
                 return _repo_snapshot_from_context(self.config.repo_root)
-            return (
+            return FailedResponse(
                 "CTO returned no response. "
                 "Try again with a concrete task or a clearer status question."
             )
@@ -796,10 +809,7 @@ class Company:
     def _check_roadmap_result(result: MemberResult) -> None:
         """Route SDK errors through the same retries as raised exceptions."""
         if result.is_error:
-            message, _ = parse_hire_blocks(result.output)
-            message, _ = parse_delegations(message)
-            message, _ = parse_revise_blocks(message)
-            raise RuntimeError(message.strip() or "CTO request failed")
+            raise RuntimeError(FailedResponse.from_agent(result.output) or "CTO request failed")
 
     async def execute_roadmap(
         self,
@@ -1291,7 +1301,7 @@ class Company:
         """
         budget = self.config.budget_limit_usd
         if budget > 0 and self.total_cost >= budget:
-            return (
+            return FailedResponse(
                 f"**Budget exceeded.** Spent ${self.total_cost:.4f} "
                 f"of ${budget:.2f} limit. "
                 f"Increase BUDGET_LIMIT_USD or dismiss employees to free budget."
@@ -1386,7 +1396,7 @@ class Company:
             employee.status = EmployeeStatus.IDLE
             self._run_checkpoint(on_checkpoint)
 
-        return result.output
+        return FailedResponse.from_agent(result.output) if result.is_error else result.output
 
     async def _assign_to_team(
         self,
@@ -1431,6 +1441,8 @@ class Company:
         )
         self._run_checkpoint(on_checkpoint)
 
+        if response.is_error:
+            return FailedResponse.from_agent(response.text)
         clean_text, delegations = parse_delegations(response.text)
         # Hierarchy enforcement: team-lead scoped to team
         delegations = self._filter_delegations(lead, delegations)
@@ -1499,7 +1511,7 @@ class Company:
             employee._conversation.append({"role": "user", "text": message})
             employee._conversation.append({"role": "employee", "text": result.output})
             self._run_checkpoint(on_checkpoint)
-            return result.output
+            return FailedResponse.from_agent(result.output) if result.is_error else result.output
 
     def setup_worktree(self) -> Path:
         """Create a git worktree for isolated work."""

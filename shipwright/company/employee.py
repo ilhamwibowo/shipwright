@@ -435,6 +435,7 @@ class LeadResponse:
     text: str
     delegations: list[DelegationRequest] = field(default_factory=list)
     session_id: str = ""
+    is_error: bool = False
 
 
 def _build_team_lead_prompt(
@@ -837,6 +838,7 @@ class Employee:
                                 if on_text:
                                     on_text(block.text)
                     elif isinstance(message, ResultMessage):
+                        response.is_error = getattr(message, "is_error", False)
                         response.session_id = getattr(message, "session_id", "")
                         self._session_id = response.session_id or self._session_id
                         if not collected_text and getattr(message, "result", None):
@@ -861,6 +863,7 @@ class Employee:
                     continue
 
                 logger.error("[%s/lead] Error: %s", self.name, exc)
+                response.is_error = True
                 collected_text.append(f"I encountered an error: {exc}")
                 break
 

@@ -14,6 +14,7 @@ import sys
 import time
 from pathlib import Path
 
+from shipwright.company.company import FailedResponse
 from shipwright.company.employee import EmployeeStatus, RoadmapState
 from shipwright.company.roles import list_roles
 from shipwright.config import Config
@@ -1317,4 +1318,4 @@ async def run_oneshot(
     print()
 
     save_state(router.to_dict(), config, session_id=router.session_name)
-    return 0
+    return 1 if isinstance(response, FailedResponse) else 0
