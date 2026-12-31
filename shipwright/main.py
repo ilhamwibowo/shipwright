@@ -24,7 +24,7 @@ import asyncio
 import signal
 import sys
 
-from shipwright.config import load_config
+from shipwright.config import Config, load_config
 from shipwright.utils.logging import setup_logging
 
 
@@ -117,41 +117,17 @@ def main() -> None:
         _show_status(config, session_name)
         return
 
-    if args[0] == "hire" and len(args) >= 2:
-        config = load_config()
-        role = args[1]
-        # Optional: hire <role> as "Name"
-        rest = " ".join(args[2:]) if len(args) > 2 else ""
-        from shipwright.interfaces.cli import run_oneshot
-        asyncio.run(run_oneshot(config, f"hire {role} {rest}".strip(), session_name))
-        return
-
-    if args[0] == "talk" and len(args) >= 2:
-        config = load_config()
-        from shipwright.interfaces.cli import run_oneshot
-        employee_name = args[1]
-        asyncio.run(run_oneshot(config, f"talk {employee_name}", session_name))
-        return
-
-    if args[0] == "fire" and len(args) >= 2:
-        config = load_config()
-        target = args[1]
-        from shipwright.interfaces.cli import run_oneshot
-        asyncio.run(run_oneshot(config, f"fire {target}", session_name))
-        return
-
-    if args[0] == "assign" and len(args) >= 3:
-        config = load_config()
-        target = args[1]
-        task = " ".join(args[2:])
-        from shipwright.interfaces.cli import run_oneshot
-        asyncio.run(run_oneshot(config, f'assign {target} "{task}"', session_name))
-        return
-
-    # Anything else is treated as a message to the active employee
-    config = load_config()
-    message = " ".join(args)
     from shipwright.interfaces.cli import run_oneshot
+
+    config = load_config()
+    if args[0] in ("talk", "fire") and len(args) >= 2:
+        message = f"{args[0]} {args[1]}"
+    elif args[0] == "assign" and len(args) >= 3:
+        task = " ".join(args[2:])
+        message = f'assign {args[1]} "{task}"'
+    else:
+        # Hire and conversational messages pass through as typed.
+        message = " ".join(args)
     sys.exit(asyncio.run(run_oneshot(config, message, session_name)))
 
 
@@ -206,9 +182,9 @@ Examples:
 """)
 
 
-def _show_status(config: "Config", session_name: str = "default") -> None:
-    from shipwright.persistence.store import load_state
+def _show_status(config: Config, session_name: str = "default") -> None:
     from shipwright.conversation.router import Router
+    from shipwright.persistence.store import load_state
 
     saved = load_state(config, session_id=session_name)
     if not saved:
@@ -232,7 +208,7 @@ def _show_status(config: "Config", session_name: str = "default") -> None:
     print()
 
 
-def _list_sessions(config: "Config") -> None:
+def _list_sessions(config: Config) -> None:
     from shipwright.persistence.store import list_sessions
 
     sessions = list_sessions(config)

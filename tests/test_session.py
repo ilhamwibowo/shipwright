@@ -1,22 +1,17 @@
 """Tests for session management, round-trip persistence, and named sessions (V2)."""
 
-from pathlib import Path
 from dataclasses import replace
-
-import pytest
+from pathlib import Path
 
 from shipwright.config import Config
 from shipwright.conversation.router import Router
 from shipwright.conversation.session import Session
-from shipwright.company.company import Company
-from shipwright.company.roles import get_role_def
 from shipwright.persistence.store import (
     clear_state,
     list_sessions,
     load_state,
     save_state,
 )
-
 
 # ---------------------------------------------------------------------------
 # Round-trip persistence
@@ -33,7 +28,7 @@ class TestRoundTrip:
         router._try_sync_command("hire backend-dev", "hire backend-dev")
 
         assert len(router.company.employees) == 1
-        emp_name = list(router.company.employees.keys())[0]
+        emp_name = next(iter(router.company.employees))
 
         # Save
         save_state(router.to_dict(), config, session_id="test")
@@ -55,7 +50,7 @@ class TestRoundTrip:
         router.session.add_user_message("What's the plan?")
         router.session.add_lead_message(
             "I'll start with the API.",
-            crew_id=list(router.company.employees.keys())[0],
+            crew_id=next(iter(router.company.employees)),
         )
 
         save_state(router.to_dict(), config, session_id="convo-test")

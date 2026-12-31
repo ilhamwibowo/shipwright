@@ -5,27 +5,26 @@ Routes commands and conversational messages through the Company.
 
 from __future__ import annotations
 
+import logging
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
-from shipwright.config import Config
-from shipwright.conversation.session import Session
-from shipwright.company.company import Company
+from shipwright.company.company import Company, FailedResponse
 from shipwright.company.employee import EmployeeStatus, RoadmapState
 from shipwright.company.roles import (
     BUILTIN_ROLES,
     ROLE_DISPLAY_NAMES,
     get_role_def,
-    get_specialist_def,
     inspect_role,
     list_installed,
     list_roles,
     list_specialists,
 )
+from shipwright.config import Config
+from shipwright.conversation.session import Session
 from shipwright.persistence.store import (
-    clear_state,
     list_sessions,
     load_state,
     save_state,
@@ -329,10 +328,13 @@ class Router:
                 self.session.add_lead_message(response, crew_id=resolved)
                 return response
             except Exception as e:
-                logger.error("Error talking to %s: %s", resolved, e)
+                logger.error(
+                    "Error talking to %s: %s", resolved, e,
+                    exc_info=logger.isEnabledFor(logging.DEBUG),
+                )
                 response = f"Error communicating with {resolved}: {e}"
                 self.session.add_system_message(response)
-                return response
+                return FailedResponse(response)
 
         if intent == Intent.STATUS_QUERY:
             response = self._handle_status_query(text)
@@ -370,12 +372,12 @@ class Router:
             if not task_desc:
                 response = "Task description cannot be empty. Usage: `assign <name> \"<task>\"`"
                 self.session.add_system_message(response)
-                return response
+                return FailedResponse(response)
             resolved = self._resolve_name(target)
             if not resolved:
                 response = f"No employee or team named '{target}'."
                 self.session.add_system_message(response)
-                return response
+                return FailedResponse(response)
             # Check if employee is already working
             if resolved in self.company.employees:
                 emp = self.company.employees[resolved]
@@ -386,7 +388,7 @@ class Router:
                         f"Wait for them to finish or talk to another employee."
                     )
                     self.session.add_system_message(response)
-                    return response
+                    return FailedResponse(response)
             try:
                 response = await self.company.assign_work(
                     resolved,
@@ -402,9 +404,12 @@ class Router:
             except ValueError as e:
                 response = str(e)
                 self.session.add_system_message(response)
-                return response
+                return FailedResponse(response)
             except Exception as e:
-                logger.error("Unexpected error during work assignment: %s", e)
+                logger.error(
+                    "Unexpected error during work assignment: %s", e,
+                    exc_info=logger.isEnabledFor(logging.DEBUG),
+                )
                 # Reset employee status on unexpected error
                 if resolved in self.company.employees:
                     emp = self.company.employees[resolved]
@@ -412,7 +417,7 @@ class Router:
                     emp.current_task = None
                 response = f"Error assigning work to {resolved}: {e}"
                 self.session.add_system_message(response)
-                return response
+                return FailedResponse(response)
 
         # ---- 2a. Async: roadmap approval ------------------------------------
         if lower in ("go", "approve", "ship it", "lgtm"):
@@ -484,12 +489,15 @@ class Router:
             self.session.add_lead_message(response, crew_id=employee.name)
             return response
         except Exception as e:
-            logger.error("Error talking to %s: %s", employee.name, e)
+            logger.error(
+                "Error talking to %s: %s", employee.name, e,
+                exc_info=logger.isEnabledFor(logging.DEBUG),
+            )
             employee.status = EmployeeStatus.IDLE
             employee.current_task = None
             response = f"Error communicating with {employee.name}: {e}"
             self.session.add_system_message(response)
-            return response
+            return FailedResponse(response)
 
     # ------------------------------------------------------------------
     # Sync command dispatcher
@@ -918,6 +926,7 @@ class Router:
             return f"No task history for {resolved}."
 
         from datetime import datetime
+
         from shipwright.company.company import format_duration_ms
 
         lines = [f"**Task History for {resolved}** ({len(emp.task_history)} tasks)\n"]
@@ -959,7 +968,10 @@ class Router:
                 return f"PR opened: {pr_url}"
             return "No code changes to ship, or PR creation failed."
         except Exception as e:
-            logger.error("Error creating PR: %s", e)
+            logger.error(
+                "Error creating PR: %s", e,
+                exc_info=logger.isEnabledFor(logging.DEBUG),
+            )
             return f"Failed to create PR: {e}"
 
     def _help(self) -> str:
@@ -1514,7 +1526,10 @@ class Router:
             save_state(self.to_dict(), self.config, session_id=name)
             return f"Session saved as **{name}**."
         except Exception as e:
-            logger.error("Failed to save session '%s': %s", name, e)
+            logger.error(
+                "Failed to save session '%s': %s", name, e,
+                exc_info=logger.isEnabledFor(logging.DEBUG),
+            )
             return f"Failed to save session: {e}"
 
     def _session_load(self, name: str) -> str:
@@ -1537,7 +1552,10 @@ class Router:
             self.session_name = name
             self._events = restored._events
         except Exception as e:
-            logger.error("Failed to restore session '%s': %s", name, e)
+            logger.error(
+                "Failed to restore session '%s': %s", name, e,
+                exc_info=logger.isEnabledFor(logging.DEBUG),
+            )
             return (
                 f"Session '{name}' is corrupted and could not be loaded: {e}\n"
                 f"You may want to clear it with `session clear confirm`."
@@ -1584,7 +1602,7 @@ class Router:
         return data
 
     @classmethod
-    def from_dict(cls, data: dict, config: Config) -> "Router":
+    def from_dict(cls, data: dict, config: Config) -> Router:
         """Restore router from persisted data."""
         session = Session.from_dict(data.get("session", {"id": "default"}))
         session_name = data.get("session_name", "default")

@@ -6,7 +6,6 @@ persistent state, and all router commands.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 
 import discord
@@ -83,9 +82,12 @@ class ShipwrightBot(discord.Client):
         if message.author == self.user:
             return
 
-        if self.channel_id and message.channel.id != self.channel_id:
-            if not isinstance(message.channel, discord.DMChannel):
-                return
+        if (
+            self.channel_id
+            and message.channel.id != self.channel_id
+            and not isinstance(message.channel, discord.DMChannel)
+        ):
+            return
 
         text = message.content.strip()
         if not text:

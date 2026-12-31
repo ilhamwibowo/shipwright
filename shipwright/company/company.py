@@ -12,43 +12,41 @@ It manages:
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
 
-from shipwright.config import Config, MemberDef
 from shipwright.company.employee import (
+    DelegationRequest,
     Employee,
     EmployeeStatus,
-    Task,
-    MemberResult,
-    DelegationRequest,
     HireRequest,
-    LeadResponse,
+    MemberResult,
     ReviseRequest,
     Roadmap,
     RoadmapState,
-    RoadmapTask,
     RoadmapTaskStatus,
+    Task,
+    next_name,
     parse_delegations,
+    parse_execute_roadmap,
     parse_hire_blocks,
     parse_revise_blocks,
     parse_roadmap_block,
-    parse_execute_roadmap,
-    next_name,
 )
+from shipwright.config import Config, MemberDef
 from shipwright.utils.logging import get_logger
 from shipwright.workspace.git import (
     cleanup_worktree,
-    get_branch_context,
     commit,
     create_pr,
     create_worktree,
+    get_branch_context,
     push_branch,
-    slug,
 )
 
 logger = get_logger("company.company")
@@ -129,6 +127,7 @@ def _repo_snapshot_from_context(repo_root: Path) -> str:
     try:
         context = get_branch_context(repo_root)
     except Exception:
+        logger.debug("Repository context unavailable", exc_info=True)
         return "Repo state unavailable."
 
     if not context.strip():
@@ -233,12 +232,23 @@ class Team:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Team":
+    def from_dict(cls, data: dict) -> Team:
         return cls(
             name=data["name"],
             lead=data.get("lead"),
             members=data.get("members", []),
         )
+
+
+class FailedResponse(str):
+    """A displayable failure that preserves the router's string interface."""
+
+    @classmethod
+    def from_agent(cls, text: str) -> FailedResponse:
+        message, _ = parse_hire_blocks(text)
+        message, _ = parse_delegations(message)
+        message, _ = parse_revise_blocks(message)
+        return cls(message.strip())
 
 
 @dataclass
@@ -288,7 +298,10 @@ class Company:
         try:
             on_checkpoint()
         except Exception as exc:
-            logger.warning("Checkpoint callback failed: %s", exc)
+            logger.warning(
+                "Checkpoint callback failed: %s", exc,
+                exc_info=logger.isEnabledFor(logging.DEBUG),
+            )
 
     def hire(
         self,
@@ -626,6 +639,7 @@ class Company:
         try:
             git_context = get_branch_context(self.config.repo_root)
         except Exception:
+            logger.debug("Repository context unavailable", exc_info=True)
             git_context = ""
 
         repo_section = ""
@@ -665,14 +679,14 @@ class Company:
         """
         cto = self.get_cto()
         if not cto:
-            return "No CTO available."
+            return FailedResponse("No CTO available.")
 
         system_prompt = self._build_cto_prompt()
 
         # Budget check
         budget = self.config.budget_limit_usd
         if budget > 0 and self.total_cost >= budget:
-            return (
+            return FailedResponse(
                 f"**Budget exceeded.** Spent ${self.total_cost:.4f} "
                 f"of ${budget:.2f} limit."
             )
@@ -687,22 +701,27 @@ class Company:
                 on_text=on_text,
             )
         except Exception as exc:
-            logger.error("CTO execution failed before delegation: %s", exc)
+            logger.error(
+                "CTO execution failed before delegation: %s", exc,
+                exc_info=logger.isEnabledFor(logging.DEBUG),
+            )
             if _looks_casual_message(message):
                 return _casual_fallback_response(message)
             if _looks_repo_status_message(message):
                 return _repo_snapshot_from_context(self.config.repo_root)
-            return (
+            return FailedResponse(
                 "CTO hit an execution error before delegation. "
                 "Try again, or restate the request as a concrete task."
             )
+        if result.is_error:
+            return FailedResponse.from_agent(result.output or "CTO request failed")
         response_text = result.output
         if not response_text.strip():
             if _looks_casual_message(message):
                 return _casual_fallback_response(message)
             if _looks_repo_status_message(message):
                 return _repo_snapshot_from_context(self.config.repo_root)
-            return (
+            return FailedResponse(
                 "CTO returned no response. "
                 "Try again with a concrete task or a clearer status question."
             )
@@ -785,6 +804,12 @@ class Company:
         if loop_result:
             parts.append(loop_result)
         return "\n\n".join(filter(None, parts))
+
+    @staticmethod
+    def _check_roadmap_result(result: MemberResult) -> None:
+        """Route SDK errors through the same retries as raised exceptions."""
+        if result.is_error:
+            raise RuntimeError(FailedResponse.from_agent(result.output) or "CTO request failed")
 
     async def execute_roadmap(
         self,
@@ -883,6 +908,7 @@ class Company:
                     system_prompt=system_prompt,
                     on_text=on_text,
                 )
+                self._check_roadmap_result(result)
                 response_text = result.output
 
                 cto._conversation.append({"role": "system", "text": task_prompt})
@@ -962,7 +988,10 @@ class Company:
                 break
 
             except Exception as exc:
-                logger.error("Roadmap task %d failed: %s", idx, exc)
+                logger.error(
+                    "Roadmap task %d failed: %s", idx, exc,
+                    exc_info=logger.isEnabledFor(logging.DEBUG),
+                )
                 task.last_error = str(exc)[:500]
                 task.last_updated_at = time.time()
 
@@ -1018,9 +1047,12 @@ class Company:
                 emp = self.hire(h.role, role_def, name=h.name)
                 messages.append(f"Hired **{emp.name}** as {role_def.role}")
                 logger.info("CTO hired %s as %s", emp.name, h.role)
-            except (ValueError, Exception) as e:
+            except Exception as e:
                 messages.append(f"Failed to hire {h.role}: {e}")
-                logger.warning("CTO hire failed for %s: %s", h.role, e)
+                logger.warning(
+                    "CTO hire failed for %s: %s", h.role, e,
+                    exc_info=logger.isEnabledFor(logging.DEBUG),
+                )
         return messages
 
     async def _execute_delegations(
@@ -1101,6 +1133,8 @@ class Company:
             result = await coordinator.run(
                 task=review_prompt, system_prompt=system_prompt, on_text=None,
             )
+            if self.active_roadmap and self.active_roadmap.state == RoadmapState.RUNNING:
+                self._check_roadmap_result(result)
             text = result.output
             coordinator._conversation.append(
                 {"role": "system", "text": "Team results review"}
@@ -1267,7 +1301,7 @@ class Company:
         """
         budget = self.config.budget_limit_usd
         if budget > 0 and self.total_cost >= budget:
-            return (
+            return FailedResponse(
                 f"**Budget exceeded.** Spent ${self.total_cost:.4f} "
                 f"of ${budget:.2f} limit. "
                 f"Increase BUDGET_LIMIT_USD or dismiss employees to free budget."
@@ -1323,7 +1357,6 @@ class Company:
             context_parts.append(self.project_context)
         context = "\n\n".join(context_parts) if context_parts else self.project_context
 
-        start_time = time.time()
         try:
             result = await employee.run(
                 task=task_description,
@@ -1344,20 +1377,26 @@ class Company:
                 try:
                     commit(self.worktree_path, f"{employee.name}: {task_description[:50]}", no_verify=True)
                 except Exception as e:
-                    logger.warning("Auto-commit failed: %s", e)
+                    logger.warning(
+                        "Auto-commit failed: %s", e,
+                        exc_info=logger.isEnabledFor(logging.DEBUG),
+                    )
 
         except Exception as exc:
             task.status = "failed"
             task.output = str(exc)
             result = MemberResult(output=str(exc), is_error=True)
-            logger.error("[%s] Error: %s", employee_name, exc)
+            logger.error(
+                "[%s] Error: %s", employee_name, exc,
+                exc_info=logger.isEnabledFor(logging.DEBUG),
+            )
         finally:
             employee.task_history.append(task)
             employee.current_task = None
             employee.status = EmployeeStatus.IDLE
             self._run_checkpoint(on_checkpoint)
 
-        return result.output
+        return FailedResponse.from_agent(result.output) if result.is_error else result.output
 
     async def _assign_to_team(
         self,
@@ -1402,6 +1441,8 @@ class Company:
         )
         self._run_checkpoint(on_checkpoint)
 
+        if response.is_error:
+            return FailedResponse.from_agent(response.text)
         clean_text, delegations = parse_delegations(response.text)
         # Hierarchy enforcement: team-lead scoped to team
         delegations = self._filter_delegations(lead, delegations)
@@ -1470,7 +1511,7 @@ class Company:
             employee._conversation.append({"role": "user", "text": message})
             employee._conversation.append({"role": "employee", "text": result.output})
             self._run_checkpoint(on_checkpoint)
-            return result.output
+            return FailedResponse.from_agent(result.output) if result.is_error else result.output
 
     def setup_worktree(self) -> Path:
         """Create a git worktree for isolated work."""
@@ -1514,7 +1555,10 @@ class Company:
             logger.info("PR opened: %s", pr_url)
             return pr_url
         except Exception as exc:
-            logger.error("Failed to create PR: %s", exc)
+            logger.error(
+                "Failed to create PR: %s", exc,
+                exc_info=logger.isEnabledFor(logging.DEBUG),
+            )
             return None
 
     @property
@@ -1525,7 +1569,7 @@ class Company:
         # CTO line
         cto = self.get_cto()
         if cto:
-            lines.append(f"  CTO \u2014 online")
+            lines.append("  CTO \u2014 online")
 
         # Teams
         for team in self.teams.values():
@@ -1663,7 +1707,7 @@ class Company:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict, config: Config) -> "Company":
+    def from_dict(cls, data: dict, config: Config) -> Company:
         """Restore company from persisted data."""
         from shipwright.company.roles import get_role_def
 

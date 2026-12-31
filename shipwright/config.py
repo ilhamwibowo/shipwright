@@ -9,7 +9,11 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+from shipwright.utils.logging import get_logger
+
 load_dotenv()
+
+logger = get_logger("config")
 
 
 @dataclass(frozen=True)
@@ -190,6 +194,7 @@ def _load_plugin_yaml(plugin_dir: Path) -> dict[str, Any] | None:
             return None
         return raw
     except Exception:
+        logger.debug("Could not load plugin %s", yaml_path, exc_info=True)
         return None
 
 

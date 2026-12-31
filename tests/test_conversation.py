@@ -1,14 +1,10 @@
 """Tests for conversation session and router (V2)."""
 
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 
 from shipwright.config import Config
 from shipwright.conversation.router import Router
 from shipwright.conversation.session import Message, Session
-
 
 # ---------------------------------------------------------------------------
 # Session
@@ -136,7 +132,7 @@ class TestRouter:
     def test_fire_command(self, config: Config):
         router = self._make_router(config)
         router._try_sync_command("hire backend-dev", "hire backend-dev")
-        emp_name = list(router.company.employees.keys())[0]
+        emp_name = next(iter(router.company.employees))
 
         # First call asks for confirmation
         is_cmd, response = router._try_sync_command(f"fire {emp_name}", f"fire {emp_name.lower()}")
@@ -162,7 +158,7 @@ class TestRouter:
     def test_promote_command(self, config: Config):
         router = self._make_router(config)
         router._try_sync_command("hire backend-dev", "hire backend-dev")
-        emp_name = list(router.company.employees.keys())[0]
+        emp_name = next(iter(router.company.employees))
         router._try_sync_command("team create core", "team create core")
 
         is_cmd, response = router._try_sync_command(
@@ -175,7 +171,7 @@ class TestRouter:
     def test_assign_to_team_command(self, config: Config):
         router = self._make_router(config)
         router._try_sync_command("hire backend-dev", "hire backend-dev")
-        emp_name = list(router.company.employees.keys())[0]
+        emp_name = next(iter(router.company.employees))
         router._try_sync_command("team create core", "team create core")
 
         # This goes through handle_message (async path) for "assign X to Y"
@@ -228,7 +224,7 @@ class TestRouter:
 
         router = self._make_router(config)
         router._try_sync_command("hire backend-dev", "hire backend-dev")
-        emp_name = list(router.company.employees.keys())[0]
+        emp_name = next(iter(router.company.employees))
         emp = router.company.employees[emp_name]
         emp.cost_total_usd = 0.10
         emp.task_history.append(Task(
@@ -245,7 +241,7 @@ class TestRouter:
     def test_history_command(self, config: Config):
         router = self._make_router(config)
         router._try_sync_command("hire backend-dev", "hire backend-dev")
-        emp_name = list(router.company.employees.keys())[0]
+        emp_name = next(iter(router.company.employees))
 
         is_cmd, response = router._try_sync_command(
             f"history {emp_name}", f"history {emp_name.lower()}",

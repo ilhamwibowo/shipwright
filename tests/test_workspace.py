@@ -18,8 +18,7 @@ from shipwright.workspace.git import (
     get_status,
     slug,
 )
-from shipwright.workspace.project import ProjectInfo, discover_project
-
+from shipwright.workspace.project import discover_project
 
 # ---------------------------------------------------------------------------
 # Git helpers

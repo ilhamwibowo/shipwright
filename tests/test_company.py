@@ -1,25 +1,22 @@
 """Tests for the V2 Company module: hiring, teams, work assignment, serialization, CTO."""
 
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from shipwright.config import Config, MemberDef
 from shipwright.company.company import Company, Team, format_duration_ms
 from shipwright.company.employee import (
     DelegationRequest,
-    Employee,
     EmployeeStatus,
     HireRequest,
     LeadResponse,
     MemberResult,
     ReviseRequest,
     Task,
-    parse_delegations,
 )
 from shipwright.company.roles import get_role_def
-
+from shipwright.config import Config
 
 # ---------------------------------------------------------------------------
 # Hiring
@@ -56,7 +53,7 @@ class TestHiring:
     def test_fire(self, config: Config):
         company = Company(config=config)
         role_def = get_role_def("backend-dev")
-        emp = company.hire("backend-dev", role_def, name="Alex")
+        company.hire("backend-dev", role_def, name="Alex")
 
         fired = company.fire("Alex")
         assert fired.name == "Alex"
@@ -87,8 +84,8 @@ class TestHiring:
 
     def test_fire_active_updates_active(self, config: Config):
         company = Company(config=config)
-        emp1 = company.hire("backend-dev", get_role_def("backend-dev"), name="Alex")
-        emp2 = company.hire("frontend-dev", get_role_def("frontend-dev"), name="Blake")
+        company.hire("backend-dev", get_role_def("backend-dev"), name="Alex")
+        company.hire("frontend-dev", get_role_def("frontend-dev"), name="Blake")
 
         assert company._active_employee == "Alex"
         company.fire("Alex")
@@ -97,7 +94,7 @@ class TestHiring:
 
     def test_fire_last_employee_clears_active(self, config: Config):
         company = Company(config=config)
-        emp = company.hire("backend-dev", get_role_def("backend-dev"), name="Alex")
+        company.hire("backend-dev", get_role_def("backend-dev"), name="Alex")
         company.fire("Alex")
         assert company._active_employee is None
         assert company.active_employee is None
@@ -809,32 +806,11 @@ class TestCTO:
                 return cto_response
             return review_result
 
-        with patch.object(cto, "run", side_effect=mock_cto_run):
-            # We also need to mock the hired employee's run
-            with patch(
-                "shipwright.company.employee.Employee.run",
-                new_callable=AsyncMock,
-                return_value=emp_result,
-            ) as mock_emp_run:
-                # But cto.run is already patched above, so we need a different approach
-                pass
-
-        # Better approach: patch at a higher level
-        call_count = 0
-
-        async def mock_cto_run2(task, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                return cto_response
-            return review_result
-
-        with patch.object(cto, "run", side_effect=mock_cto_run2):
-            with patch.object(
-                Company, "_assign_to_employee", new_callable=AsyncMock,
-                return_value="API implemented.",
-            ):
-                result = await company.cto_chat("Add user authentication")
+        with patch.object(cto, "run", side_effect=mock_cto_run), patch.object(
+            Company, "_assign_to_employee", new_callable=AsyncMock,
+            return_value=emp_result.output,
+        ):
+            result = await company.cto_chat("Add user authentication")
 
         assert "Kai" in company.employees
         assert company.employees["Kai"].role == "backend-dev"
@@ -886,12 +862,11 @@ class TestCTO:
                 return revise_response
             return approve_response
 
-        with patch.object(cto, "run", side_effect=mock_cto_run):
-            with patch.object(
-                Company, "_assign_to_employee", new_callable=AsyncMock,
-                return_value="API built with error handling.",
-            ):
-                result = await company.cto_chat("Build an API")
+        with patch.object(cto, "run", side_effect=mock_cto_run), patch.object(
+            Company, "_assign_to_employee", new_callable=AsyncMock,
+            return_value="API built with error handling.",
+        ):
+            result = await company.cto_chat("Build an API")
 
         assert "Ship it" in result or "error handling" in result
 
@@ -929,12 +904,11 @@ class TestCTO:
                 return cto_response
             return always_revise
 
-        with patch.object(cto, "run", side_effect=mock_cto_run):
-            with patch.object(
-                Company, "_assign_to_employee", new_callable=AsyncMock,
-                return_value="Done.",
-            ):
-                result = await company.cto_chat("Build an API")
+        with patch.object(cto, "run", side_effect=mock_cto_run), patch.object(
+            Company, "_assign_to_employee", new_callable=AsyncMock,
+            return_value="Done.",
+        ):
+            result = await company.cto_chat("Build an API")
 
         assert "maximum rounds" in result.lower()
 
@@ -1181,9 +1155,11 @@ class TestContextChain:
                 return cto_response
             return review_response
 
-        with patch.object(cto, "run", side_effect=mock_cto_run):
-            with patch.object(emp, "run", side_effect=mock_emp_run):
-                await company.cto_chat("Build the backend")
+        with (
+            patch.object(cto, "run", side_effect=mock_cto_run),
+            patch.object(emp, "run", side_effect=mock_emp_run),
+        ):
+            await company.cto_chat("Build the backend")
 
         # Alex should have received context chain from CTO
         assert "From CTO" in captured_context.get("context", "")
@@ -1246,10 +1222,12 @@ class TestContextChain:
                 return LeadResponse(text=lead_delegate_text)
             return LeadResponse(text=lead_review_text)
 
-        with patch.object(cto, "run", side_effect=mock_cto_run):
-            with patch.object(lead_emp, "respond_as_lead", side_effect=mock_lead_respond):
-                with patch.object(ic_emp, "run", side_effect=mock_ic_run):
-                    await company.cto_chat("Add Stripe payments")
+        with (
+            patch.object(cto, "run", side_effect=mock_cto_run),
+            patch.object(lead_emp, "respond_as_lead", side_effect=mock_lead_respond),
+            patch.object(ic_emp, "run", side_effect=mock_ic_run),
+        ):
+            await company.cto_chat("Add Stripe payments")
 
         # Kai should have context from CTO delegation chain
         ctx = captured_context.get("context", "")
@@ -1318,14 +1296,12 @@ class TestUpwardResultFlow:
             total_cost_usd=0.05,
         )
 
-        with patch.object(cto, "run", side_effect=mock_cto_run):
-            with patch.object(
-                lead_emp, "respond_as_lead", side_effect=mock_lead_respond,
-            ):
-                with patch.object(
-                    ic_emp, "run", new_callable=AsyncMock, return_value=ic_result,
-                ):
-                    result = await company.cto_chat("Build the API")
+        with patch.object(cto, "run", side_effect=mock_cto_run), patch.object(
+            lead_emp, "respond_as_lead", side_effect=mock_lead_respond,
+        ), patch.object(
+            ic_emp, "run", new_callable=AsyncMock, return_value=ic_result,
+        ):
+            result = await company.cto_chat("Build the API")
 
         # CTO should have reviewed the team-lead's synthesis
         assert "Presenting results" in result or "backend team" in result
@@ -1335,7 +1311,7 @@ class TestUpwardResultFlow:
         """Without team-leads, CTO delegates directly to ICs (flat mode)."""
         company = Company(config=config)
         cto = company.ensure_cto()
-        emp = company.hire("backend-dev", get_role_def("backend-dev"), name="Alex")
+        company.hire("backend-dev", get_role_def("backend-dev"), name="Alex")
 
         cto_response = MemberResult(
             output=(
@@ -1358,12 +1334,11 @@ class TestUpwardResultFlow:
                 return cto_response
             return review_response
 
-        with patch.object(cto, "run", side_effect=mock_cto_run):
-            with patch.object(
-                Company, "_assign_to_employee", new_callable=AsyncMock,
-                return_value="Endpoint built.",
-            ):
-                result = await company.cto_chat("Add an endpoint")
+        with patch.object(cto, "run", side_effect=mock_cto_run), patch.object(
+            Company, "_assign_to_employee", new_callable=AsyncMock,
+            return_value="Endpoint built.",
+        ):
+            result = await company.cto_chat("Add an endpoint")
 
         assert "Ship it" in result or "ready" in result
 
@@ -1405,10 +1380,12 @@ class TestUpwardResultFlow:
 
         ic_result = MemberResult(output="API implemented.", total_cost_usd=0.05)
 
-        with patch.object(lead_emp, "respond_as_lead", side_effect=mock_lead_respond):
-            with patch.object(
+        with (
+            patch.object(lead_emp, "respond_as_lead", side_effect=mock_lead_respond),
+            patch.object(
                 ic_emp, "run", new_callable=AsyncMock, return_value=ic_result,
-            ):
-                result = await company.assign_work("backend", "Build an API")
+            ),
+        ):
+            result = await company.assign_work("backend", "Build an API")
 
         assert "API complete" in result or "looks good" in result

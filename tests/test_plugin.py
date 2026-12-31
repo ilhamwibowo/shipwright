@@ -3,8 +3,17 @@
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
+from shipwright.company.roles import (
+    get_crew_def,
+    get_role_def,
+    get_specialist_def,
+    inspect_crew,
+    inspect_role,
+    list_installed,
+    list_roles,
+    list_specialists,
+    specialist_as_crew,
+)
 from shipwright.config import (
     Config,
     CrewDef,
@@ -18,21 +27,6 @@ from shipwright.config import (
 )
 from shipwright.conversation.router import Router
 from shipwright.conversation.session import Session
-from shipwright.company.roles import (
-    BUILTIN_ROLES,
-    TEAM_TEMPLATES,
-    get_crew_def,
-    get_role_def,
-    get_specialist_def,
-    inspect_crew,
-    inspect_role,
-    list_crew_types,
-    list_installed,
-    list_roles,
-    list_specialists,
-    specialist_as_crew,
-)
-
 
 # ---------------------------------------------------------------------------
 # Helper to create plugin directories with crew.yaml
@@ -518,7 +512,7 @@ class TestPluginIntegration:
         _make_crew_plugin(crews_dir, "ml-crew")
 
         with patch("shipwright.config.Path.home", return_value=tmp_path / "nohome"):
-            crews, specialists = _scan_all_plugin_dirs(project_dir)
+            crews, _specialists = _scan_all_plugin_dirs(project_dir)
 
         assert "ml-crew" in crews
         crew_def = crews["ml-crew"]
@@ -545,7 +539,7 @@ class TestPluginIntegration:
         )
 
         with patch("shipwright.config.Path.home", return_value=tmp_path / "nohome"):
-            crews, specialists = _scan_all_plugin_dirs(project_dir)
+            _crews, specialists = _scan_all_plugin_dirs(project_dir)
 
         assert "stripe-expert" in specialists
         s = specialists["stripe-expert"]

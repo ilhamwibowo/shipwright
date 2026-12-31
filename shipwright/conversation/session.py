@@ -29,7 +29,7 @@ class Message:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Message":
+    def from_dict(cls, data: dict) -> Message:
         return cls(
             role=data["role"],
             text=data["text"],
@@ -99,7 +99,7 @@ class Session:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Session":
+    def from_dict(cls, data: dict) -> Session:
         session = cls(
             id=data["id"],
             created_at=data.get("created_at", time.time()),

@@ -21,6 +21,7 @@ def _git(args: list[str], cwd: str | Path) -> str:
             ["git", *args],
             cwd=str(cwd),
             capture_output=True,
+            check=False,
             text=True,
             timeout=60,
         )
@@ -116,6 +117,7 @@ def create_pr(path: str | Path, branch: str, title: str, body: str) -> str:
             ["gh", "pr", "create", "--title", title, "--body", body, "--head", branch],
             cwd=str(path),
             capture_output=True,
+            check=False,
             text=True,
             timeout=30,
         )

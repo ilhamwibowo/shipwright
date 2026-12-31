@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import subprocess
+import json
 from dataclasses import dataclass, field
+from os.path import normcase
 from pathlib import Path
 
 from shipwright.utils.logging import get_logger
@@ -101,24 +102,36 @@ def discover_project(root: Path) -> ProjectInfo:
     if not root.is_dir():
         return info
 
-    # List top-level files
-    top_files = {f.name for f in root.iterdir() if f.is_file()}
+    entries = list(root.iterdir())
+    top_files = {entry.name for entry in entries if entry.is_file()}
+    missing = {
+        lang: tuple(pattern[1:] for pattern in indicators if pattern.startswith("*."))
+        for lang, indicators in _LANGUAGE_INDICATORS.items()
+        if top_files.isdisjoint(indicators)
+    }
 
-    # Detect languages
-    for lang, indicators in _LANGUAGE_INDICATORS.items():
-        for indicator in indicators:
-            if indicator.startswith("*."):
-                # Check for any file with this extension in top 2 levels
-                ext = indicator[1:]  # .py, .js, etc.
-                found = any(root.glob(f"*{ext}")) or any(root.glob(f"*/*{ext}"))
-                if found:
-                    if lang not in info.languages:
-                        info.languages.append(lang)
+    # Like Path.glob, match entry names (including dotfiles) at either level.
+    def match_names(paths):
+        for path in paths:
+            name = normcase(path.name)
+            for lang, suffixes in missing.items():
+                if name.endswith(suffixes):
+                    del missing[lang]
                     break
-            elif indicator in top_files:
-                if lang not in info.languages:
-                    info.languages.append(lang)
-                break
+            if not missing:
+                return
+
+    match_names(entries)
+    for entry in entries:
+        if not missing:
+            break
+        try:
+            if entry.is_dir():
+                match_names(entry.iterdir())
+        except OSError:
+            continue
+
+    info.languages = [lang for lang in _LANGUAGE_INDICATORS if lang not in missing]
 
     # Detect package managers
     for lockfile, pm in _PACKAGE_MANAGERS.items():
@@ -130,9 +143,8 @@ def discover_project(root: Path) -> ProjectInfo:
 
     # Detect test commands
     for config_file, cmd in _TEST_COMMANDS.items():
-        if config_file in top_files:
-            if cmd not in info.test_commands:
-                info.test_commands.append(cmd)
+        if config_file in top_files and cmd not in info.test_commands:
+            info.test_commands.append(cmd)
 
     # Docker
     info.has_docker = "Dockerfile" in top_files or "docker-compose.yml" in top_files or "docker-compose.yaml" in top_files
@@ -157,7 +169,6 @@ def _detect_frameworks(root: Path, top_files: set[str], info: ProjectInfo) -> No
     # Check package.json
     if "package.json" in top_files:
         try:
-            import json
             pkg = json.loads((root / "package.json").read_text())
             all_deps = {
                 **pkg.get("dependencies", {}),
