@@ -8,17 +8,17 @@ from __future__ import annotations
 
 import asyncio
 import os
-from pathlib import Path
 import re
 import signal
 import sys
 import time
+from pathlib import Path
 
+from shipwright.company.employee import EmployeeStatus, RoadmapState
+from shipwright.company.roles import list_roles
 from shipwright.config import Config
 from shipwright.conversation.router import Router
 from shipwright.conversation.session import Session
-from shipwright.company.employee import EmployeeStatus, RoadmapState
-from shipwright.company.roles import list_roles
 from shipwright.persistence.store import load_state, save_state
 from shipwright.utils.logging import get_logger
 from shipwright.workspace.git import GitError, get_current_branch, get_status
@@ -280,28 +280,36 @@ def _render_operator_hints(router: Router) -> str:
 
     if rm and rm.state in (RoadmapState.PAUSED, RoadmapState.INTERRUPTED):
         rows = [
-            f"{DIM}resume{RESET} continue  {DIM}{ICON_DOT}{RESET}  "
-            f"{DIM}inspect{RESET} tasks / events  {DIM}{ICON_DOT}{RESET}  "
-            f"{DIM}abort{RESET} stop",
+            (
+                f"{DIM}resume{RESET} continue  {DIM}{ICON_DOT}{RESET}  "
+                f"{DIM}inspect{RESET} tasks / events  {DIM}{ICON_DOT}{RESET}  "
+                f"{DIM}abort{RESET} stop"
+            ),
         ]
     elif not employees:
         rows = [
             "Tell the CTO what to build, or hire directly with `hire backend-dev`.",
-            f"{DIM}good probes{RESET} build auth flow  {DIM}{ICON_DOT}{RESET}  "
-            f"fix failing tests  {DIM}{ICON_DOT}{RESET}  review repo state",
+            (
+                f"{DIM}good probes{RESET} build auth flow  {DIM}{ICON_DOT}{RESET}  "
+                f"fix failing tests  {DIM}{ICON_DOT}{RESET}  review repo state"
+            ),
         ]
     elif rm and rm.state == RoadmapState.RUNNING:
         rows = [
-            f"{DIM}watch{RESET} who / tasks / events  {DIM}{ICON_DOT}{RESET}  "
-            f"{DIM}interrupt{RESET} pause  {DIM}{ICON_DOT}{RESET}  "
-            f"{DIM}steer{RESET} give the CTO a new directive",
+            (
+                f"{DIM}watch{RESET} who / tasks / events  {DIM}{ICON_DOT}{RESET}  "
+                f"{DIM}interrupt{RESET} pause  {DIM}{ICON_DOT}{RESET}  "
+                f"{DIM}steer{RESET} give the CTO a new directive"
+            ),
         ]
     else:
         rows = [
-            f"{DIM}crew{RESET} who  {DIM}{ICON_DOT}{RESET}  "
-            f"{DIM}board{RESET} tasks  {DIM}{ICON_DOT}{RESET}  "
-            f"{DIM}feed{RESET} events  {DIM}{ICON_DOT}{RESET}  "
-            f"{DIM}help{RESET} help",
+            (
+                f"{DIM}crew{RESET} who  {DIM}{ICON_DOT}{RESET}  "
+                f"{DIM}board{RESET} tasks  {DIM}{ICON_DOT}{RESET}  "
+                f"{DIM}feed{RESET} events  {DIM}{ICON_DOT}{RESET}  "
+                f"{DIM}help{RESET} help"
+            ),
         ]
 
     return _render_panel("OPS", rows, accent=BR_YELLOW)
@@ -1246,7 +1254,7 @@ async def run_repl(config: Config, session_name: str = "default") -> None:
 
         except Exception as exc:
             ui.finish_response()
-            logger.error("Error: %s", exc, exc_info=True)
+            logger.exception("Error processing command")
             print(f"\n  {RED}{ICON_FAIL} Error: {exc}{RESET}\n")
 
 

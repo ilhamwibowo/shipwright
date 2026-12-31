@@ -1,26 +1,21 @@
 """Tests for the V2 Employee module: Employee, Task, delegation parsing, name pool, CTO parsing."""
 
-import time
 from unittest.mock import patch
 
 import pytest
 from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
 
-from shipwright.config import MemberDef
 from shipwright.company.employee import (
-    DelegationRequest,
+    NAME_POOL,
     Employee,
     EmployeeStatus,
-    HireRequest,
-    NAME_POOL,
-    ReviseRequest,
     Task,
     next_name,
     parse_delegations,
     parse_hire_blocks,
     parse_revise_blocks,
 )
-
+from shipwright.config import MemberDef
 
 # ---------------------------------------------------------------------------
 # Employee
@@ -29,20 +24,20 @@ from shipwright.company.employee import (
 
 class TestEmployee:
     def _make_employee(self, **overrides) -> Employee:
-        defaults = dict(
-            id="alex-backend-dev",
-            name="Alex",
-            role="backend-dev",
-            role_def=MemberDef(
+        defaults = {
+            "id": "alex-backend-dev",
+            "name": "Alex",
+            "role": "backend-dev",
+            "role_def": MemberDef(
                 role="Backend Developer",
                 prompt="You write backend code.",
                 tools=["Read", "Edit", "Write", "Bash"],
                 max_turns=80,
             ),
-            cwd="/tmp",
-            model="claude-sonnet-4-6",
-            permission_mode="bypassPermissions",
-        )
+            "cwd": "/tmp",
+            "model": "claude-sonnet-4-6",
+            "permission_mode": "bypassPermissions",
+        }
         defaults.update(overrides)
         return Employee(**defaults)
 
@@ -385,7 +380,7 @@ class TestHireParsing:
             "[HIRE:backend-dev]\n"
             "[HIRE:frontend-dev:Sage]"
         )
-        clean, hires = parse_hire_blocks(text)
+        _clean, hires = parse_hire_blocks(text)
         assert len(hires) == 2
         assert hires[0].role == "backend-dev"
         assert hires[0].name is None

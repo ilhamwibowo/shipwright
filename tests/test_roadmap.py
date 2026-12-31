@@ -1,27 +1,21 @@
 """Tests for the roadmap system: parsing, execution loop, resume, progress tracking."""
 
-import asyncio
 import inspect
-import time
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from shipwright.config import Config, MemberDef
-from shipwright.company.company import Company, Team
+from shipwright.company.company import Company
 from shipwright.company.employee import (
     Employee,
-    EmployeeStatus,
     MemberResult,
     Roadmap,
     RoadmapTask,
     RoadmapTaskStatus,
-    parse_roadmap_block,
     parse_execute_roadmap,
+    parse_roadmap_block,
 )
-from shipwright.company.roles import get_role_def
-
+from shipwright.config import Config
 
 # ---------------------------------------------------------------------------
 # Roadmap parsing
@@ -61,7 +55,7 @@ class TestParseRoadmapBlock:
             "- Create frontend\n"
             "[/ROADMAP]"
         )
-        clean, roadmap = parse_roadmap_block(text)
+        _clean, roadmap = parse_roadmap_block(text)
 
         assert roadmap is not None
         assert len(roadmap.tasks) == 3
@@ -80,7 +74,7 @@ class TestParseRoadmapBlock:
 
     def test_empty_roadmap_block(self):
         text = "[ROADMAP]\n\n[/ROADMAP]"
-        clean, roadmap = parse_roadmap_block(text)
+        _clean, roadmap = parse_roadmap_block(text)
 
         assert roadmap is None
 
@@ -92,7 +86,7 @@ class TestParseRoadmapBlock:
             "15. Task C\n"
             "[/ROADMAP]"
         )
-        clean, roadmap = parse_roadmap_block(text)
+        _clean, roadmap = parse_roadmap_block(text)
 
         assert roadmap is not None
         assert len(roadmap.tasks) == 3
@@ -116,7 +110,7 @@ class TestParseRoadmapBlock:
 
     def test_parse_with_period_after_number(self):
         text = "[ROADMAP]\n1) First task\n2) Second task\n[/ROADMAP]"
-        clean, roadmap = parse_roadmap_block(text)
+        _clean, roadmap = parse_roadmap_block(text)
 
         assert roadmap is not None
         assert len(roadmap.tasks) == 2
@@ -460,7 +454,7 @@ class TestCTOChatRoadmap:
         )
 
         with patch.object(cto, "run", new_callable=AsyncMock, return_value=mock_result):
-            response = await company.cto_chat(message="Add a health check")
+            await company.cto_chat(message="Add a health check")
 
         assert company.active_roadmap is None
 
@@ -497,9 +491,11 @@ class TestExecuteRoadmap:
             call_count += 1
             return mock_result
 
-        with patch.object(cto, "run", side_effect=mock_run):
-            with patch.object(cto, "save_handoff_artifact", return_value=None):
-                result = await company.execute_roadmap()
+        with (
+            patch.object(cto, "run", side_effect=mock_run),
+            patch.object(cto, "save_handoff_artifact", return_value=None),
+        ):
+            result = await company.execute_roadmap()
 
         assert "complete" in result.lower()
         assert company.active_roadmap is None  # cleared after completion
@@ -576,9 +572,11 @@ class TestExecuteRoadmap:
                 raise RuntimeError("temporary failure")
             return MemberResult(output="Done after retry.", session_id="s", num_turns=1)
 
-        with patch.object(cto, "run", side_effect=flaky_run):
-            with patch.object(cto, "save_handoff_artifact", return_value=None):
-                result = await company.execute_roadmap()
+        with (
+            patch.object(cto, "run", side_effect=flaky_run),
+            patch.object(cto, "save_handoff_artifact", return_value=None),
+        ):
+            result = await company.execute_roadmap()
 
         assert attempts == 2
         assert "complete" in result.lower()
@@ -602,11 +600,10 @@ class TestExecuteRoadmap:
         with patch.object(
             cto, "run", new_callable=AsyncMock,
             return_value=MemberResult(output="Done.", session_id="s", num_turns=1),
-        ):
-            with patch.object(cto, "save_handoff_artifact", return_value=None):
-                await company.execute_roadmap(
-                    on_checkpoint=lambda: snapshots.append(company.to_dict()),
-                )
+        ), patch.object(cto, "save_handoff_artifact", return_value=None):
+            await company.execute_roadmap(
+                on_checkpoint=lambda: snapshots.append(company.to_dict()),
+            )
 
         assert len(snapshots) >= 3
         assert any(
@@ -672,9 +669,11 @@ class TestExecuteRoadmap:
             call_count += 1
             return MemberResult(output="Done.", session_id="s", num_turns=1)
 
-        with patch.object(cto, "run", side_effect=mock_run):
-            with patch.object(cto, "save_handoff_artifact", return_value=None):
-                result = await company.execute_roadmap()
+        with (
+            patch.object(cto, "run", side_effect=mock_run),
+            patch.object(cto, "save_handoff_artifact", return_value=None),
+        ):
+            result = await company.execute_roadmap()
 
         # Only tasks 2 and 3 should have been executed
         assert call_count == 2
@@ -697,11 +696,13 @@ class TestExecuteRoadmap:
 
         mock_result = MemberResult(output="Done.", session_id="s", num_turns=1)
 
-        with patch.object(cto, "run", new_callable=AsyncMock, return_value=mock_result):
-            with patch.object(cto, "save_handoff_artifact", return_value=None):
-                await company.execute_roadmap(
-                    on_progress=lambda msg: progress_messages.append(msg),
-                )
+        with (
+            patch.object(cto, "run", new_callable=AsyncMock, return_value=mock_result),
+            patch.object(cto, "save_handoff_artifact", return_value=None),
+        ):
+            await company.execute_roadmap(
+                on_progress=lambda msg: progress_messages.append(msg),
+            )
 
         assert len(progress_messages) > 0
         assert any("Task one" in m for m in progress_messages)
@@ -726,13 +727,15 @@ class TestExecuteRoadmap:
 
         mock_result = MemberResult(output="Done.", session_id="s", num_turns=1)
 
-        with patch.object(cto, "run", new_callable=AsyncMock, return_value=mock_result):
-            with patch.object(cto, "save_handoff_artifact", return_value=None):
-                await company.execute_roadmap(
-                    on_roadmap_task_complete=lambda idx, total, desc: completions.append(
-                        (idx, total, desc)
-                    ),
-                )
+        with (
+            patch.object(cto, "run", new_callable=AsyncMock, return_value=mock_result),
+            patch.object(cto, "save_handoff_artifact", return_value=None),
+        ):
+            await company.execute_roadmap(
+                on_roadmap_task_complete=lambda idx, total, desc: completions.append(
+                    (idx, total, desc)
+                ),
+            )
 
         assert len(completions) == 2
         assert completions[0] == (1, 2, "Task one")
@@ -775,9 +778,11 @@ class TestExecuteRoadmap:
             # Second call is employee work (delegation), third is review
             return mock_emp_result
 
-        with patch.object(Employee, "run", side_effect=mock_run):
-            with patch.object(cto, "save_handoff_artifact", return_value=None):
-                result = await company.execute_roadmap()
+        with (
+            patch.object(Employee, "run", side_effect=mock_run),
+            patch.object(cto, "save_handoff_artifact", return_value=None),
+        ):
+            await company.execute_roadmap()
 
         # Alex should have been hired
         assert "Alex" in company.employees
@@ -804,9 +809,11 @@ class TestExecuteRoadmap:
                 raise RuntimeError("temporary outage")
             return MemberResult(output="Recovered and completed.", session_id="s", num_turns=1)
 
-        with patch.object(cto, "run", side_effect=mock_run):
-            with patch.object(cto, "save_handoff_artifact", return_value=None):
-                result = await company.execute_roadmap()
+        with (
+            patch.object(cto, "run", side_effect=mock_run),
+            patch.object(cto, "save_handoff_artifact", return_value=None),
+        ):
+            result = await company.execute_roadmap()
 
         assert calls == 2
         assert "complete" in result.lower()
@@ -837,11 +844,10 @@ class TestExecuteRoadmap:
             "run",
             new_callable=AsyncMock,
             return_value=MemberResult(output="Done.", session_id="s", num_turns=1),
-        ):
-            with patch.object(cto, "save_handoff_artifact", return_value=None):
-                result = await company.execute_roadmap(
-                    on_checkpoint=lambda: checkpoints.append(company.to_dict()),
-                )
+        ), patch.object(cto, "save_handoff_artifact", return_value=None):
+            result = await company.execute_roadmap(
+                on_checkpoint=lambda: checkpoints.append(company.to_dict()),
+            )
 
         assert "complete" in result.lower()
         assert len(checkpoints) >= 4
@@ -947,9 +953,11 @@ class TestRouterRoadmap:
         )
 
         mock_result = MemberResult(output="Done.", session_id="s", num_turns=1)
-        with patch.object(cto, "run", new_callable=AsyncMock, return_value=mock_result):
-            with patch.object(cto, "save_handoff_artifact", return_value=None):
-                response = await router.handle_message("approve")
+        with (
+            patch.object(cto, "run", new_callable=AsyncMock, return_value=mock_result),
+            patch.object(cto, "save_handoff_artifact", return_value=None),
+        ):
+            response = await router.handle_message("approve")
 
         assert "complete" in response.lower()
 
@@ -970,9 +978,11 @@ class TestRouterRoadmap:
         )
 
         mock_result = MemberResult(output="Fixed.", session_id="s", num_turns=1)
-        with patch.object(cto, "run", new_callable=AsyncMock, return_value=mock_result):
-            with patch.object(cto, "save_handoff_artifact", return_value=None):
-                response = await router.handle_message("continue")
+        with (
+            patch.object(cto, "run", new_callable=AsyncMock, return_value=mock_result),
+            patch.object(cto, "save_handoff_artifact", return_value=None),
+        ):
+            response = await router.handle_message("continue")
 
         assert "complete" in response.lower()
         # Failed task should have been retried

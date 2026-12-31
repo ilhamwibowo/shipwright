@@ -34,6 +34,8 @@ from shipwright.company.roles import (
 __all__ = [
     "BUILTIN_CREWS",
     "BUILTIN_ROLES",
+    "ROLE_DISPLAY_NAMES",
+    "TEAM_TEMPLATES",
     "Company",
     "DelegationRequest",
     "Employee",
@@ -41,9 +43,7 @@ __all__ = [
     "HireRequest",
     "LeadResponse",
     "MemberResult",
-    "ROLE_DISPLAY_NAMES",
     "ReviseRequest",
-    "TEAM_TEMPLATES",
     "Task",
     "Team",
     "get_crew_def",

@@ -9,14 +9,12 @@ Each employee has:
 
 from __future__ import annotations
 
-import os
 import re
 import time
-import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Callable
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -73,7 +71,7 @@ class RoadmapTask:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "RoadmapTask":
+    def from_dict(cls, data: dict) -> RoadmapTask:
         return cls(
             index=data["index"],
             description=data["description"],
@@ -168,12 +166,10 @@ class Roadmap:
             }[t.status.value]
             # Mark which task was paused/interrupted
             suffix = ""
-            if t.status == RoadmapTaskStatus.PENDING and self.state == RoadmapState.PAUSED:
-                # First pending task after pause
-                if t.index == (self.current_task_index or 0):
+            if t.status == RoadmapTaskStatus.PENDING and t.index == (self.current_task_index or 0):
+                if self.state == RoadmapState.PAUSED:
                     suffix = "  ← paused here"
-            elif t.status == RoadmapTaskStatus.PENDING and self.state == RoadmapState.INTERRUPTED:
-                if t.index == (self.current_task_index or 0):
+                elif self.state == RoadmapState.INTERRUPTED:
                     suffix = "  ← interrupted here"
             if t.attempts > 1:
                 suffix += f"  ({t.attempts} attempts)"
@@ -201,7 +197,7 @@ class Roadmap:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Roadmap":
+    def from_dict(cls, data: dict) -> Roadmap:
         state_str = data.get("state")
         if state_str:
             state = RoadmapState(state_str)
@@ -266,7 +262,7 @@ class Task:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Task":
+    def from_dict(cls, data: dict) -> Task:
         return cls(
             id=data["id"],
             description=data["description"],
@@ -444,7 +440,7 @@ class LeadResponse:
 def _build_team_lead_prompt(
     employee_name: str,
     team_name: str,
-    members: dict[str, "Employee"],
+    members: dict[str, Employee],
     project_context: str = "",
 ) -> str:
     """Build the system prompt for an employee acting as team lead."""
@@ -588,15 +584,15 @@ class Employee:
             f"## Recent Tasks\n"
             + ("\n".join(recent_tasks) if recent_tasks else "No tasks yet.")
             + "\n\n"
-            f"## Recent Conversation\n"
+            "## Recent Conversation\n"
             + ("\n".join(conv_summary) if conv_summary else "No conversation yet.")
             + "\n\n"
-            f"## Next Steps\n"
-            f"Continue working on the current assignment. "
-            f"Refer to the task history and conversation above for context.\n\n"
-            f"## Key Decisions\n"
-            f"Preserve all prior implementation choices. "
-            f"Review the codebase state to pick up where you left off.\n"
+            "## Next Steps\n"
+            "Continue working on the current assignment. "
+            "Refer to the task history and conversation above for context.\n\n"
+            "## Key Decisions\n"
+            "Preserve all prior implementation choices. "
+            "Review the codebase state to pick up where you left off.\n"
         )
 
     def save_handoff_artifact(
@@ -744,6 +740,7 @@ class Employee:
                             collected_text.append(message.result)
                 break
             except Exception as exc:
+                logger.debug("SDK request failed", exc_info=True)
                 if not retried_fresh and self._should_retry_fresh_session(
                     exc,
                     resumed_session_id=resumed_session_id,
@@ -781,7 +778,7 @@ class Employee:
         self,
         user_message: str,
         team_name: str,
-        team_members: dict[str, "Employee"],
+        team_members: dict[str, Employee],
         project_context: str = "",
         status_context: str = "",
         on_text: Callable[[str], None] | None = None,
@@ -846,6 +843,7 @@ class Employee:
                             collected_text.append(message.result)
                 break
             except Exception as exc:
+                logger.debug("SDK request failed", exc_info=True)
                 if not retried_fresh and self._should_retry_fresh_session(
                     exc,
                     resumed_session_id=resumed_session_id,
@@ -903,7 +901,7 @@ class Employee:
         }
 
     @classmethod
-    def from_dict(cls, data: dict, role_def: MemberDef, cwd: str, model: str, permission_mode: str) -> "Employee":
+    def from_dict(cls, data: dict, role_def: MemberDef, cwd: str, model: str, permission_mode: str) -> Employee:
         """Restore an employee from persisted data."""
         emp = cls(
             id=data["id"],

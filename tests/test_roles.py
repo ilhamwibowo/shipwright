@@ -1,10 +1,10 @@
 """Tests for the V2 roles module: builtin roles, resolution, and inspection."""
 
-from pathlib import Path
+
+from typing import ClassVar
 
 import pytest
 
-from shipwright.config import Config, CrewDef, MemberDef, SpecialistDef
 from shipwright.company.roles import (
     BUILTIN_ROLES,
     ROLE_DISPLAY_NAMES,
@@ -13,7 +13,7 @@ from shipwright.company.roles import (
     inspect_role,
     list_roles,
 )
-
+from shipwright.config import Config, CrewDef, MemberDef, SpecialistDef
 
 # ---------------------------------------------------------------------------
 # Built-in roles
@@ -21,7 +21,7 @@ from shipwright.company.roles import (
 
 
 class TestBuiltinRoles:
-    EXPECTED_ROLES = {
+    EXPECTED_ROLES: ClassVar[set[str]] = {
         "cto",
         "architect",
         "backend-dev",

@@ -1,9 +1,7 @@
 """Tests for state persistence."""
 
-from pathlib import Path
 from dataclasses import replace
-
-import pytest
+from pathlib import Path
 
 from shipwright.config import Config
 from shipwright.persistence.store import (

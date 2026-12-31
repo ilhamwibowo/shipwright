@@ -40,6 +40,5 @@ class TestCheckClaudeCLI:
             _check_claude_cli()
 
     def test_claude_not_found(self):
-        with patch("shutil.which", return_value=None):
-            with pytest.raises(SystemExit):
-                _check_claude_cli()
+        with patch("shutil.which", return_value=None), pytest.raises(SystemExit):
+            _check_claude_cli()

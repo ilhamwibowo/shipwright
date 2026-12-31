@@ -10,12 +10,10 @@ from shipwright.interfaces.cli import (
     GREEN,
     RED,
     RESET,
-    YELLOW,
     CLIOutput,
     Spinner,
     render_markdown,
 )
-
 
 # ---------------------------------------------------------------------------
 # Markdown rendering
@@ -223,12 +221,13 @@ class TestStatusStrip:
     """Test the status strip rendering."""
 
     def test_status_strip_empty_company(self):
-        from shipwright.interfaces.cli import _render_status_strip
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _render_status_strip
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")
@@ -238,12 +237,13 @@ class TestStatusStrip:
             assert "CTO offline" in strip
 
     def test_status_strip_with_cto(self):
-        from shipwright.interfaces.cli import _render_status_strip
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _render_status_strip
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")
@@ -254,12 +254,13 @@ class TestStatusStrip:
             assert "CTO" in strip
 
     def test_status_strip_mentions_events(self):
-        from shipwright.interfaces.cli import _render_status_strip
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _render_status_strip
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")
@@ -272,12 +273,13 @@ class TestStatusStrip:
 
 class TestControlRoomPanels:
     def test_render_control_header_contains_bridge_metadata(self):
-        from shipwright.interfaces.cli import _render_control_header
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _render_control_header
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")
@@ -287,12 +289,13 @@ class TestControlRoomPanels:
             assert "session" in header
 
     def test_render_operator_hints_empty_company(self):
-        from shipwright.interfaces.cli import _render_operator_hints
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _render_operator_hints
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")
@@ -301,13 +304,14 @@ class TestControlRoomPanels:
             assert "Tell the CTO what to build" in hints
 
     def test_render_cycle_footer_includes_ops_and_roadmap(self):
-        from shipwright.interfaces.cli import _render_cycle_footer
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.company.employee import Roadmap, RoadmapState, RoadmapTask
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from shipwright.company.employee import Roadmap, RoadmapState, RoadmapTask
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _render_cycle_footer
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")
@@ -330,12 +334,13 @@ class TestControlRoomPanels:
 
 class TestPromptRendering:
     def test_build_prompt_uses_cto_brackets(self):
-        from shipwright.interfaces.cli import _build_prompt
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _build_prompt
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")
@@ -345,13 +350,14 @@ class TestPromptRendering:
             assert "[CTO]" in prompt
 
     def test_build_prompt_uses_named_employee_brackets(self):
-        from shipwright.interfaces.cli import _build_prompt
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.company.roles import get_role_def
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from shipwright.company.roles import get_role_def
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _build_prompt
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")
@@ -364,12 +370,13 @@ class TestPromptRendering:
 
 class TestControlPanels:
     def test_render_session_panel(self):
-        from shipwright.interfaces.cli import _render_session_panel
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _render_session_panel
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")
@@ -381,12 +388,13 @@ class TestControlPanels:
             assert "messages" in panel.lower()
 
     def test_render_roadmap_panel_empty(self):
-        from shipwright.interfaces.cli import _render_roadmap_panel
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _render_roadmap_panel
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")
@@ -396,13 +404,19 @@ class TestControlPanels:
             assert "No active roadmap" in panel
 
     def test_render_roadmap_panel_with_tasks(self):
-        from shipwright.interfaces.cli import _render_roadmap_panel
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.company.employee import (
+            Roadmap,
+            RoadmapState,
+            RoadmapTask,
+            RoadmapTaskStatus,
+        )
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from shipwright.company.employee import Roadmap, RoadmapTask, RoadmapState, RoadmapTaskStatus
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _render_roadmap_panel
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")
@@ -425,13 +439,14 @@ class TestControlPanels:
             assert "Write tests" in panel
 
     def test_print_startup_renders_dashboard(self, capsys):
-        from shipwright.interfaces.cli import _print_startup
+        import tempfile
+        from pathlib import Path
+
+        from shipwright.company.roles import get_role_def
+        from shipwright.config import Config
         from shipwright.conversation.router import Router
         from shipwright.conversation.session import Session
-        from shipwright.config import Config
-        from shipwright.company.roles import get_role_def
-        from pathlib import Path
-        import tempfile
+        from shipwright.interfaces.cli import _print_startup
 
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(repo_root=Path(tmp), sessions_dir=Path(tmp) / "sessions")

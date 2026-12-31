@@ -5,18 +5,15 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from shipwright.config import Config, MemberDef
 from shipwright.company.company import Company
 from shipwright.company.employee import (
     Employee,
-    EmployeeStatus,
     LeadResponse,
     MemberResult,
     Task,
-    parse_delegations,
 )
 from shipwright.company.roles import BUILTIN_ROLES, ROLE_DISPLAY_NAMES, get_role_def
-
+from shipwright.config import Config, MemberDef
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -24,21 +21,21 @@ from shipwright.company.roles import BUILTIN_ROLES, ROLE_DISPLAY_NAMES, get_role
 
 
 def _make_employee(tmp_path: Path, **overrides) -> Employee:
-    defaults = dict(
-        id="alex-backend-dev",
-        name="Alex",
-        role="backend-dev",
-        role_def=MemberDef(
+    defaults = {
+        "id": "alex-backend-dev",
+        "name": "Alex",
+        "role": "backend-dev",
+        "role_def": MemberDef(
             role="Backend Developer",
             prompt="You write backend code.",
             tools=["Read", "Edit", "Write", "Bash"],
             max_turns=80,
         ),
-        cwd=str(tmp_path),
-        model="claude-sonnet-4-6",
-        permission_mode="bypassPermissions",
-        context_reset_threshold=30,
-    )
+        "cwd": str(tmp_path),
+        "model": "claude-sonnet-4-6",
+        "permission_mode": "bypassPermissions",
+        "context_reset_threshold": 30,
+    }
     defaults.update(overrides)
     return Employee(**defaults)
 

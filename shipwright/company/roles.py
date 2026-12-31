@@ -2334,7 +2334,7 @@ def inspect_crew(crew_type: str, config: Config | None = None) -> str:
     ]
     if crew_def.description:
         lines.append(f"  Description: {crew_def.description}")
-    lines.append(f"  Members:")
+    lines.append("  Members:")
     for mname, mdef in crew_def.members.items():
         tools = ", ".join(mdef.tools)
         lines.append(f"    - **{mname}** ({mdef.role}) [Tools: {tools}, Max turns: {mdef.max_turns}]")

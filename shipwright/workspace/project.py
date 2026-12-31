@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -130,9 +129,8 @@ def discover_project(root: Path) -> ProjectInfo:
 
     # Detect test commands
     for config_file, cmd in _TEST_COMMANDS.items():
-        if config_file in top_files:
-            if cmd not in info.test_commands:
-                info.test_commands.append(cmd)
+        if config_file in top_files and cmd not in info.test_commands:
+            info.test_commands.append(cmd)
 
     # Docker
     info.has_docker = "Dockerfile" in top_files or "docker-compose.yml" in top_files or "docker-compose.yaml" in top_files

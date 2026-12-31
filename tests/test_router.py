@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from shipwright.config import Config
 from shipwright.company.company import Company
 from shipwright.company.employee import (
     EmployeeStatus,
@@ -16,9 +15,9 @@ from shipwright.company.employee import (
     Task,
 )
 from shipwright.company.roles import get_role_def
+from shipwright.config import Config
 from shipwright.conversation.router import Intent, Router, classify_intent
 from shipwright.conversation.session import Session
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -284,7 +283,7 @@ class TestTeamCreateValidation:
         """Empty team name after regex parse still gets a non-empty string from the regex."""
         router = _make_router(config)
         # The regex won't match "team create" alone without a name
-        is_cmd, _ = router._try_sync_command("team create", "team create")
+        _is_cmd, _ = router._try_sync_command("team create", "team create")
         # "team create" matches the "team" overview command, not team create
         # This is fine because the regex requires at least one char after "team create "
 
@@ -367,7 +366,7 @@ class TestSessionManagement:
 class TestCorruptedSession:
     def test_load_corrupted_json(self, config: Config):
         """Session file with invalid JSON returns None from load_state."""
-        from shipwright.persistence.store import load_state, _state_path
+        from shipwright.persistence.store import _state_path, load_state
 
         path = _state_path(config, "corrupted")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -377,7 +376,7 @@ class TestCorruptedSession:
         assert result is None
 
     def test_load_empty_json_file(self, config: Config):
-        from shipwright.persistence.store import load_state, _state_path
+        from shipwright.persistence.store import _state_path, load_state
 
         path = _state_path(config, "empty")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -387,7 +386,7 @@ class TestCorruptedSession:
         assert result is None
 
     def test_load_non_object_json(self, config: Config):
-        from shipwright.persistence.store import load_state, _state_path
+        from shipwright.persistence.store import _state_path, load_state
 
         path = _state_path(config, "array")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -711,7 +710,7 @@ class TestIntentClassification:
         assert classify_intent("wasup") == Intent.GREETING
         assert classify_intent("whaddup") == Intent.GREETING
 
-    def test_status_queries_detected(self):
+    def test_repo_and_team_status_queries(self):
         assert classify_intent("what changed in the repo") == Intent.STATUS_QUERY
         assert classify_intent("what branch are we on") == Intent.STATUS_QUERY
         assert classify_intent("how's the team") == Intent.STATUS_QUERY
@@ -736,7 +735,7 @@ class TestIntentClassification:
         assert classify_intent("ok") == Intent.GREETING
         assert classify_intent("got it") == Intent.GREETING
 
-    def test_status_queries_detected(self):
+    def test_conversational_status_queries(self):
         assert classify_intent("how's it going") == Intent.STATUS_QUERY
         assert classify_intent("what changed") == Intent.STATUS_QUERY
         assert classify_intent("what branch are we on") == Intent.STATUS_QUERY
@@ -858,7 +857,7 @@ class TestGreetingBehavior:
             Company, "cto_chat", new_callable=AsyncMock,
             return_value="Should not be called",
         ) as mock_cto:
-            response = await router.handle_message("hello")
+            await router.handle_message("hello")
         mock_cto.assert_not_called()
 
 
@@ -903,7 +902,7 @@ class TestStatusQueryBehavior:
         router.company.active_roadmap = roadmap
 
         for msg in ["thanks", "ok", "cool", "got it"]:
-            response = await router.handle_message(msg)
+            await router.handle_message(msg)
             assert router.company.active_roadmap.state == RoadmapState.PAUSED
 
 
@@ -1054,7 +1053,7 @@ class TestPauseStopResume:
             Company, "execute_roadmap", new_callable=AsyncMock,
             return_value="Roadmap execution complete.",
         ) as mock_exec:
-            response = await router.handle_message("continue")
+            await router.handle_message("continue")
 
         mock_exec.assert_called_once()
         assert router.company.active_roadmap.state == RoadmapState.RUNNING
